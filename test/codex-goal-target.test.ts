@@ -262,7 +262,8 @@ test("reconciliation refuses a differing Goal without calling unconditional clea
 
 test("a fence-bearing worker survives parent death and excludes recovery until worker exit", {
   skip: process.platform !== "win32" ? "Windows process-tree fencing test" : false,
-  timeout: 20_000,
+  // Fence preparation runs several PowerShell ACL calls whose start-up can stall for tens of seconds.
+  timeout: 120_000,
 }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "codex-goal-parent-death-"));
   const codexHome = path.join(root, "codex");
@@ -310,7 +311,8 @@ fs.writeFileSync(pidFile, String(worker.pid)); worker.unref(); setInterval(() =>
 
 test("recovery-first fence makes a competing worker perform zero set mutations", {
   skip: process.platform !== "win32" ? "Windows recovery fence test" : false,
-  timeout: 10_000,
+  // Fence preparation runs several PowerShell ACL calls whose start-up can stall for tens of seconds.
+  timeout: 120_000,
 }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "codex-goal-recovery-first-"));
   const codexHome = path.join(root, "codex");

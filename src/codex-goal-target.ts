@@ -459,7 +459,13 @@ $rules = @($verified.GetAccessRules($true, $true, [Security.Principal.SecurityId
 } | ConvertTo-Json -Compress -Depth 4
 `;
 
-function powershellAcl(script: string, target: string, timeoutMs = 10_000): WindowsAclEvidence {
+// Budget for an unbudgeted Windows PowerShell setup call (ACL protection, known-folder lookup). Process
+// start-up alone has exceeded 10 s on a Windows CI runner and reached 23 s on a developer host while the
+// script body itself took under 0.4 s, so a tighter bound turns host start-up stalls into spurious failures. A timeout still
+// fails closed; callers with their own deadline pass it explicitly and are unaffected.
+const WINDOWS_POWERSHELL_SETUP_TIMEOUT_MS = 60_000;
+
+function powershellAcl(script: string, target: string, timeoutMs = WINDOWS_POWERSHELL_SETUP_TIMEOUT_MS): WindowsAclEvidence {
   const output = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8", windowsHide: true, timeout: Math.max(1, timeoutMs),
     env: { ...process.env, PTT_ACL_TARGET: target },
@@ -487,13 +493,13 @@ function protectPrivateDirectory(target: string): void {
   assertNoReparsePath(target);
 }
 
-function protectPrivateFile(target: string, timeoutMs = 10_000): void {
+function protectPrivateFile(target: string, timeoutMs = WINDOWS_POWERSHELL_SETUP_TIMEOUT_MS): void {
   assertNoReparsePath(target);
   assertPrivateAcl(powershellAcl(PRIVATE_FILE_ACL_SCRIPT, target, timeoutMs));
   assertNoReparsePath(target);
 }
 
-function verifyPrivatePath(target: string, timeoutMs = 10_000): void {
+function verifyPrivatePath(target: string, timeoutMs = WINDOWS_POWERSHELL_SETUP_TIMEOUT_MS): void {
   assertNoReparsePath(target);
   assertPrivateAcl(powershellAcl(INSPECT_ACL_SCRIPT, target, timeoutMs));
   assertNoReparsePath(target);
@@ -503,7 +509,7 @@ function windowsLocalAppData(): string {
   if (process.platform !== "win32") throw new Error("Codex Goal runtime private root is Windows-only");
   const output = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
     "[Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)"], {
-    encoding: "utf8", windowsHide: true, timeout: 10_000,
+    encoding: "utf8", windowsHide: true, timeout: WINDOWS_POWERSHELL_SETUP_TIMEOUT_MS,
   }).trim();
   if (!output || !path.isAbsolute(output) || !fs.existsSync(output)) {
     throw new Error("Windows LocalApplicationData known folder could not be resolved");
